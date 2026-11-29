@@ -45,9 +45,9 @@ emit_skip() {
 
 case "$PACKAGE" in
     xformers)
-        needle="xformers-${XFORMERS_VERSION}-"
+        needle="xformers-${XFORMERS_VERSION}+${ACCEL_SHORT}-"
         if asset_has_arch "$needle"; then
-            emit_skip "xformers ${XFORMERS_VERSION} (${ARCH})"
+            emit_skip "xformers ${XFORMERS_VERSION}+${ACCEL_SHORT} (${ARCH})"
         fi
         ;;
 

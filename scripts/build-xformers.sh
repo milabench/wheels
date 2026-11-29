@@ -6,6 +6,9 @@ echo "==> Building xformers ${XFORMERS_VERSION} (${ACCEL_SHORT})"
 
 export MAX_JOBS="${MAX_JOBS:-2}"
 
+# Local version tag (0.0.35+cu132): PyPI publishes the same version built for another torch,
+# without it the resolver picks the PyPI wheel (no C++/CUDA ops with our torch, no Blackwell).
+
 pip install wheel setuptools cmake ninja packaging
 
 git clone --recurse-submodules --branch "v${XFORMERS_VERSION}" --depth 1 \
@@ -44,7 +47,7 @@ p.write_text(t)
 print('  patched USE_FLASH_ATTENTION_3 -> runtime Blackwell detection')
 "
 
-        BUILD_VERSION="${XFORMERS_VERSION}" FORCE_CUDA=1 \
+        BUILD_VERSION="${XFORMERS_VERSION}+${ACCEL_SHORT}" FORCE_CUDA=1 \
             pip wheel . -v --no-cache-dir --no-deps --no-build-isolation -w "$WHEELS_DIR/"
     else
         # ROCm: do not set FORCE_CUDA / TORCH_CUDA_ARCH_LIST — setup.py would
@@ -54,7 +57,7 @@ print('  patched USE_FLASH_ATTENTION_3 -> runtime Blackwell detection')
         export HIP_ARCHITECTURES="${PYTORCH_ROCM_ARCH//;/ }"
         echo "  HIP_ARCHITECTURES=${HIP_ARCHITECTURES}"
 
-        BUILD_VERSION="${XFORMERS_VERSION}" \
+        BUILD_VERSION="${XFORMERS_VERSION}+${ACCEL_SHORT}" \
             pip wheel . -v --no-cache-dir --no-deps --no-build-isolation -w "$WHEELS_DIR/"
     fi
 )
