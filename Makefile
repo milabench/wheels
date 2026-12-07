@@ -33,7 +33,7 @@ VENV_SENTINEL := $(VENV_DIR)/.torch-$(PYTORCH_VERSION)
 export VIRTUAL_ENV := $(CURDIR)/$(VENV_DIR)
 export PATH := $(CURDIR)/$(VENV_DIR)/bin:$(PATH)
 
-MATRIX_PYTORCH_VERSIONS ?= 2.10.0 2.11.0 2.12.0
+MATRIX_PYTORCH_VERSIONS ?= 2.10.0 2.11.0 2.12.0 2.13.0 2.14.0 2.15.0
 MATRIX_CUDA_VERSIONS    ?= 13.0.0 13.2.0
 
 .PHONY: all matrix xformers pyg pytorch-cluster pytorch-sparse pytorch-scatter pyg-lib \

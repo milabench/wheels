@@ -15,10 +15,10 @@ on:
         type: string
         default: "13.0.0"
       torch-version:
-        description: "PyTorch version (e.g., 2.10.0)"
+        description: "PyTorch version (e.g., 2.15.0)"
         required: true
         type: string
-        default: "2.10.0"
+        default: "2.15.0"
       torch-cuda-arch-list:
         description: "CUDA architectures to target (semicolon-separated)"
         required: true
