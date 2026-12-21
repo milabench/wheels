@@ -28,10 +28,11 @@ TORCH_MINOR="${_rest%%.*}"
 export PT_VER="pt${TORCH_MAJOR}${TORCH_MINOR}"
 export TORCH_SHORT="${TORCH_MAJOR}.${TORCH_MINOR}"
 
-# torch 2.15+ headers require C++20 (std::strong_ordering in
+# torch 2.14+ headers require C++20 (std::strong_ordering in
 # c10/util/intrusive_ptr.h) and cpp_extension defaults to -std=c++20. Packages
 # that hardcode -std=c++17 in setup.py (flash-attn, xformers) must be patched.
-if [ "$TORCH_MAJOR" -gt 2 ] || { [ "$TORCH_MAJOR" -eq 2 ] && [ "$TORCH_MINOR" -ge 15 ]; }; then
+# (2.14 builds with c++17 failed in flash-attn and transformer-engine.)
+if [ "$TORCH_MAJOR" -gt 2 ] || { [ "$TORCH_MAJOR" -eq 2 ] && [ "$TORCH_MINOR" -ge 14 ]; }; then
     export TORCH_CXX_STD="c++20"
 else
     export TORCH_CXX_STD="c++17"
@@ -103,6 +104,32 @@ elif [ "$GPU_BACKEND" = "xpu" ]; then
     # "acm-g10" for Arc A770). Without this, SYCL JIT-compiles at first run on any Intel GPU.
     export XPU_AOT_DEVLIST="${XPU_AOT_DEVLIST:-}"
     export USE_AOT_DEVLIST="${XPU_AOT_DEVLIST}"
+
+    # SYCL extensions must be compiled by the oneAPI release torch+xpu was built
+    # with (torch pins it exactly: intel-sycl-rt==2026.2.0 for torch 2.16), or
+    # they fail to load. Call after torch is installed.
+    check_oneapi_matches_torch() {
+        local want have
+        want="$(python3 -c '
+import importlib.metadata as m, re
+for r in m.requires("torch") or []:
+    x = re.match(r"intel-sycl-rt\s*==\s*(\d+\.\d+)", r)
+    if x:
+        print(x.group(1))
+        break
+')"
+        have="$(icpx --version 2>/dev/null | grep -oE '20[0-9]{2}\.[0-9]+' | head -1 || true)"
+        if [ -z "$want" ]; then
+            echo "==> torch declares no intel-sycl-rt pin; oneAPI ${have:-?} not checked"
+            return 0
+        fi
+        if [ "$have" != "$want" ]; then
+            echo "ERROR: torch $(python3 -c 'import torch; print(torch.__version__)') needs oneAPI ${want}, icpx is ${have:-missing}." >&2
+            echo "       Set ONEAPI_VERSION=${want} (.env / build-xpu.yml oneapi-version)." >&2
+            exit 1
+        fi
+        echo "==> oneAPI ${have} matches torch's intel-sycl-rt"
+    }
 else
     CUDA_MAJOR="${CUDA_VERSION%%.*}"
     _rest="${CUDA_VERSION#*.}"

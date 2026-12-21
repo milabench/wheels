@@ -8,7 +8,7 @@
 # Usage: ci-skip-if-wheel-exists.sh <package> <release-tag>
 #
 # Required env (set by workflow before calling):
-#   GPU_BACKEND=rocm|cuda
+#   GPU_BACKEND=rocm|cuda|xpu
 #   PYTORCH_VERSION
 #   ROCM_VERSION   (rocm builds)
 #   CUDA_VERSION   (cuda builds)
@@ -132,16 +132,25 @@ case "$PACKAGE" in
         ;;
 
     vllm)
-        # CUDA resolves the vLLM version from torch (highest compatible build);
-        # ROCm and XPU keep their backend-specific pin from the environment/.env.
+        # CUDA and XPU resolve the vLLM version from torch (highest compatible
+        # build); ROCm keeps its backend-specific pin from the environment/.env.
         VER="${VLLM_VERSION}"
-        if [ "$GPU_BACKEND" = "cuda" ]; then
+        if [ "$GPU_BACKEND" = "cuda" ] || [ "$GPU_BACKEND" = "xpu" ]; then
             VER="$(python3 "${SCRIPT_DIR}/resolve-vllm-version.py" \
                 --torch "$PYTORCH_VERSION" --fallback "${VLLM_VERSION:-}")"
         fi
         needle="vllm-${VER}+${ACCEL_SHORT}-"
         if asset_has_arch "$needle"; then
             emit_skip "vllm ${VER}+${ACCEL_SHORT} (${ARCH})"
+        fi
+        ;;
+
+    vllm-xpu-kernels)
+        VER="$(python3 "${SCRIPT_DIR}/resolve-vllm-version.py" \
+            --table vllm_xpu_kernels --torch "$PYTORCH_VERSION")"
+        needle="vllm_xpu_kernels-${VER}+${PT_VER}xpu-"
+        if asset_has_arch "$needle"; then
+            emit_skip "vllm-xpu-kernels ${VER}+${PT_VER}xpu (${ARCH})"
         fi
         ;;
 

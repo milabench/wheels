@@ -38,7 +38,7 @@ INDEX_ROOT = "https://download.pytorch.org/whl/"
 USER_AGENT = "milabench-wheels-trigger-cuda-ci"
 DEFAULT_REPO = "milabench/wheels"
 DEFAULT_WORKFLOW = "build-cuda.yml"
-DEFAULT_ARCH_LIST = "7.5;8.0;8.6;8.9;9.0;10.0;12.0;12.1"
+DEFAULT_ARCH_LIST = "7.5;8.0;8.6;8.9;9.0;10.0;10.3;12.0;12.1"
 
 WHEEL_RE = re.compile(
     r"^torch-(?P<ver>\d+\.\d+\.\d+(?:\.post\d+)?)\+cu(?P<cuda>\d+)"

@@ -43,6 +43,24 @@ PKGS=(
 
 $SUDO apt-get install -y --no-install-recommends "${PKGS[@]}"
 
+# ── Level Zero loader + headers ──────────────────────────────────────────────
+# vllm-xpu-kernels includes level_zero/ze_api.h and links -lze_loader; neither
+# oneAPI's compiler packages nor Ubuntu 22.04 provide them. Upstream publishes
+# per-Ubuntu-release .debs (libze1, libze-dev).
+ENV_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.env"
+LEVEL_ZERO_VERSION="${LEVEL_ZERO_VERSION:-$(sed -n 's/^LEVEL_ZERO_VERSION=//p' "$ENV_FILE" 2>/dev/null)}"
+LEVEL_ZERO_VERSION="${LEVEL_ZERO_VERSION:-1.37.0}"
+if [ ! -f /usr/include/level_zero/ze_api.h ]; then
+    UBU="u$(lsb_release -rs)"
+    L0_TMP="$(mktemp -d)"
+    for pkg in libze1 libze-dev; do
+        curl -fsSL -o "${L0_TMP}/${pkg}.deb" \
+            "https://github.com/oneapi-src/level-zero/releases/download/v${LEVEL_ZERO_VERSION}/${pkg}_${LEVEL_ZERO_VERSION}+${UBU}_amd64.deb"
+    done
+    $SUDO apt-get install -y --no-install-recommends "${L0_TMP}/libze1.deb" "${L0_TMP}/libze-dev.deb"
+    rm -rf "${L0_TMP}"
+fi
+
 # ── Environment setup ────────────────────────────────────────────────────────
 SETVARS="/opt/intel/oneapi/setvars.sh"
 if [ ! -f "$SETVARS" ]; then
@@ -65,6 +83,13 @@ if [ -n "${GITHUB_ENV:-}" ]; then
         echo "ONEAPI_ROOT=/opt/intel/oneapi"
         echo "DPCPPROOT=${DPCPPROOT:-}"
         echo "MKLROOT=${MKLROOT:-}"
+        # vllm-xpu-kernels' cmake/toolchain.cmake uses $CMPLR_ROOT/bin/icpx;
+        # its extensions link -lze_loader / oneMKL via LIBRARY_PATH and CPATH.
+        echo "CMPLR_ROOT=${CMPLR_ROOT:-}"
+        echo "LIBRARY_PATH=${LIBRARY_PATH:-}"
+        echo "CPATH=${CPATH:-}"
+        echo "CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH:-}"
+        echo "PKG_CONFIG_PATH=${PKG_CONFIG_PATH:-}"
         echo "LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-}"
         # Signal to common.sh that setvars.sh has already been sourced so
         # build scripts skip the second sourcing (which can exit the parent shell
@@ -74,8 +99,9 @@ if [ -n "${GITHUB_ENV:-}" ]; then
 fi
 
 # ── Smoke test ───────────────────────────────────────────────────────────────
-echo "==> oneAPI ${ONEAPI_VERSION} installed"
+echo "==> oneAPI ${ONEAPI_VERSION} installed (Level Zero ${LEVEL_ZERO_VERSION})"
 icpx --version
+test -f /usr/include/level_zero/ze_api.h
 python3 -c "import sys; print('python', sys.version)"
 
 df -h / | tail -1

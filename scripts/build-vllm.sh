@@ -3,11 +3,11 @@ set -euo pipefail
 SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]}")"
 source "${SCRIPT_DIR}/common.sh"
 
-# For CUDA the vLLM version is driven by the torch version: a newer vLLM cannot
-# compile against an older torch (stable-ABI mismatch), so resolve the highest
-# compatible vLLM from vllm-matrix.toml. ROCm and XPU keep their backend-specific
-# pins from the environment/.env.
-if [ "$GPU_BACKEND" = "cuda" ]; then
+# For CUDA and XPU the vLLM version is driven by the torch version: a newer vLLM
+# cannot compile against an older torch (stable-ABI mismatch), so resolve the
+# highest compatible vLLM from vllm-matrix.toml. ROCm keeps its backend-specific
+# pin from the environment/.env.
+if [ "$GPU_BACKEND" = "cuda" ] || [ "$GPU_BACKEND" = "xpu" ]; then
     VLLM_VERSION="$(python3 "${SCRIPT_DIR}/resolve-vllm-version.py" \
         --torch "$PYTORCH_VERSION" --fallback "${VLLM_VERSION:-}")"
     export VLLM_VERSION
@@ -93,20 +93,29 @@ install_cuda_build_deps() {
     $SUDO apt-get install -y --no-install-recommends "${missing[@]}"
 }
 
-# vLLM pins torch/torchvision/torchaudio exactly in requirements/cuda.txt. When
-# building against a different torch (e.g. 0.32.0, which pins 2.13, against
+# vLLM pins torch/torchvision/torchaudio exactly in requirements/<backend>.txt.
+# When building against a different torch (e.g. 0.32.0, which pins 2.13, against
 # 2.15), strip those pins with vLLM's own tool so the wheel does not declare
 # Requires-Dist: torch==<other version>. milabench's [compat.*] tables pick the
 # matching torchvision/torchaudio. Run from the vLLM checkout.
+# XPU also pins vLLM's own triton build (triton==X+xpu), which would install a
+# second `triton` package next to the triton-xpu the target torch requires
+# (torch 2.16+xpu: triton-xpu~=3.9.1), so that pin goes too.
+# vllm_xpu_kernels==X.Y.Z is kept: build-vllm-xpu-kernels.sh produces
+# X.Y.Z+ptXYxpu for the target torch, which satisfies it.
 strip_torch_pin_if_mismatched() {
-    local pinned tool
-    pinned="$(grep -oE '^torch==[0-9.]+' requirements/cuda.txt 2>/dev/null | head -1 | cut -d= -f3)"
+    local req="requirements/${1:-cuda}.txt" pinned tool
+    pinned="$(grep -oE '^torch==[0-9.]+' "$req" 2>/dev/null | head -1 | cut -d= -f3)"
     if [ -z "$pinned" ] || [ "$pinned" = "$PYTORCH_VERSION" ]; then
         return
     fi
+    if [ "$GPU_BACKEND" = "xpu" ] && grep -qE '^triton==' "$req"; then
+        echo "==> removed from ${req}: $(grep -E '^triton==' "$req")"
+        sed -i '/^triton==/d' "$req"
+    fi
     for tool in tools/use_existing_torch.py use_existing_torch.py; do
         if [ -f "$tool" ]; then
-            echo "==> vLLM pins torch==${pinned}, building against ${PYTORCH_VERSION}: stripping torch pins"
+            echo "==> vLLM pins torch==${pinned} (${req}), building against ${PYTORCH_VERSION}: stripping torch pins"
             python3 "$tool" --prefix
             return
         fi
@@ -149,6 +158,7 @@ git clone --branch "v${VLLM_VERSION}" --depth 1 \
         if [ -n "${XPU_AOT_DEVLIST:-}" ]; then
             export USE_AOT_DEVLIST="${XPU_AOT_DEVLIST}"
         fi
+        strip_torch_pin_if_mismatched xpu
     elif [ "$GPU_BACKEND" = "rocm" ]; then
         export VLLM_TARGET_DEVICE=rocm
         # Do not set FORCE_CUDA on ROCm — it is a CUDA-extension escape hatch.

@@ -33,12 +33,12 @@ VENV_SENTINEL := $(VENV_DIR)/.torch-$(PYTORCH_VERSION)
 export VIRTUAL_ENV := $(CURDIR)/$(VENV_DIR)
 export PATH := $(CURDIR)/$(VENV_DIR)/bin:$(PATH)
 
-MATRIX_PYTORCH_VERSIONS ?= 2.10.0 2.11.0 2.12.0 2.13.0 2.14.0 2.15.0
+MATRIX_PYTORCH_VERSIONS ?= 2.10.0 2.11.0 2.12.0 2.13.0 2.14.0 2.15.0 2.16.0
 MATRIX_CUDA_VERSIONS    ?= 13.0.0 13.2.0
 
 .PHONY: all matrix xformers pyg pytorch-cluster pytorch-sparse pytorch-scatter pyg-lib \
         torchao torchao-matrix flash-attention flash-attention-4 mslk \
-        transformer-engine torch-memory-saver torchtitan aiter mori amdsmi atom vllm llamacpp clean
+        transformer-engine torch-memory-saver torchtitan aiter mori amdsmi atom vllm vllm-xpu-kernels llamacpp clean
 
 all: xformers pyg torchao flash-attention flash-attention-4 mslk transformer-engine torch-memory-saver torchtitan
 
@@ -127,8 +127,12 @@ vllm: flash-attention aiter mori amdsmi
 else
 vllm: $(VENV_SENTINEL)
 endif
-# XPU: only vllm needs source compilation; all other packages come from download.pytorch.org/whl/xpu
+# XPU: only vllm and vllm-xpu-kernels need source compilation; all other packages come from download.pytorch.org/whl/xpu
 	bash scripts/build-vllm.sh
+
+# XPU only: SYCL kernels vLLM's XPU backend imports, rebuilt for PYTORCH_VERSION
+vllm-xpu-kernels: $(VENV_SENTINEL)
+	GPU_BACKEND=xpu bash scripts/build-vllm-xpu-kernels.sh
 
 # llama.cpp binaries (not a wheel, no torch): LLAMACPP_BACKEND=cuda|vulkan|cpu -> llamacpp-dist/*.tar.gz
 LLAMACPP_BACKEND ?= cuda

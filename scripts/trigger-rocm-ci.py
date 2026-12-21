@@ -28,6 +28,7 @@ import re
 import subprocess
 import sys
 import urllib.parse
+import urllib.error
 import urllib.request
 from collections import defaultdict
 from dataclasses import dataclass
@@ -92,6 +93,26 @@ def fetch(url: str) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=60) as resp:
         return resp.read().decode("utf-8", "replace")
+
+
+APT_ROOT = "https://repo.radeon.com/rocm/apt/"
+APT_CODENAME = "jammy"  # CI builds on Ubuntu 22.04 (ci-assert-build-os.sh)
+
+
+def has_apt_toolkit(rocm: "Version") -> bool:
+    """True if AMD publishes an apt repo for this ROCm on the CI distro.
+
+    ci-install-rocm.sh installs the toolkit from that repo. ROCm 10+ ships as
+    rocm-sdk pip wheels only (no apt repo), so CI cannot build it; those wheels
+    are built locally (see AGENTS.md, "ROCm 10+").
+    """
+    url = f"{APT_ROOT}{rocm.raw}/dists/{APT_CODENAME}/Release"
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return resp.status == 200
+    except urllib.error.HTTPError:
+        return False
 
 
 def list_rocm_indexes() -> list[str]:
@@ -385,6 +406,13 @@ def main(argv: list[str] | None = None) -> int:
         skipped_tags: list[str] = []
         for rocm_v in rocms:
             tag = Combo(torch_v, rocm_v, frozenset()).release_tag
+            if not has_apt_toolkit(rocm_v):
+                print(
+                    f"skip {tag}: no ROCm {rocm_v.raw} apt repo for {APT_CODENAME} "
+                    "(build locally against rocm-sdk, see AGENTS.md)",
+                    file=sys.stderr,
+                )
+                continue
             if args.skip_existing and release_has_assets(args.repo, tag):
                 skipped_tags.append(tag)
                 continue

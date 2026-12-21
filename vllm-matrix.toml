@@ -10,8 +10,8 @@
 # Mirrors milabench platforms.toml [vllm.cuda]. When a torch minor is missing
 # here, build-vllm.sh / the skip check fall back to VLLM_VERSION from .env.
 #
-# ROCm resolves vLLM by a (torch, rocm) pair instead (platforms.toml
-# [vllm.rocm]); this table is CUDA-only.
+# XPU uses the same [vllm] table. ROCm resolves vLLM by a (torch, rocm) pair
+# instead (platforms.toml [vllm.rocm]).
 
 # Highest vLLM per torch minor is set by vLLM's own torch pin
 # (requirements/cuda.txt `torch==X.Y.Z`):
@@ -24,6 +24,9 @@
 #           0.33.0 / 0.34.0 pin 2.14). Build 0.32.0 against 2.15 with its torch
 #           pin ignored (build-vllm.sh re-asserts the target torch), same as
 #           the torch2.15-rocm10.0 release.
+#   2.16 -> no vLLM release targets torch 2.16 yet (0.35.0 pins 2.14 on CUDA
+#           and 2.15 on XPU; 0.36.0 is still rc). Build 0.35.0 against 2.16
+#           with its torch pin ignored, same approach as 2.15.
 # torch 2.12 is intentionally omitted: there is no compatible vLLM, so it
 # falls back to VLLM_VERSION from .env (with a warning) if ever dispatched.
 [vllm]
@@ -33,3 +36,12 @@
 "2.13" = "0.27.1"
 "2.14" = "0.34.0"
 "2.15" = "0.32.0"
+"2.16" = "0.35.0"
+
+# vllm-xpu-kernels to build per torch minor (XPU). It is the version the [vllm]
+# release above pins in requirements/xpu.txt (`vllm_xpu_kernels==X.Y.Z`);
+# upstream builds each kernels release for one torch only (0.1.18 -> 2.15), so
+# build-vllm-xpu-kernels.sh rebuilds it against the target torch.
+#   2.16 -> vLLM 0.35.0 pins vllm_xpu_kernels==0.1.18 (built upstream for 2.15)
+[vllm_xpu_kernels]
+"2.16" = "0.1.18"

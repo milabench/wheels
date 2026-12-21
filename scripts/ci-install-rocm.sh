@@ -32,6 +32,13 @@ curl -fsSL https://repo.radeon.com/rocm/rocm.gpg.key \
     | $SUDO gpg --dearmor -o /etc/apt/keyrings/rocm.gpg
 
 CODENAME="$(lsb_release -cs)"
+# ROCm 10+ has no apt repo (it ships as rocm-sdk pip wheels): fail now rather
+# than after apt-get update with an opaque 404.
+if ! curl -fsSI "https://repo.radeon.com/rocm/apt/${ROCM_VERSION}/dists/${CODENAME}/Release" >/dev/null; then
+    echo "ERROR: no ROCm ${ROCM_VERSION} apt repo for ${CODENAME} on repo.radeon.com." >&2
+    echo "       ROCm 10+ ships as rocm-sdk wheels; build those locally (AGENTS.md, 'ROCm 10+')." >&2
+    exit 1
+fi
 echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/rocm.gpg] https://repo.radeon.com/rocm/apt/${ROCM_VERSION} ${CODENAME} main" \
     | $SUDO tee /etc/apt/sources.list.d/rocm.list
 
